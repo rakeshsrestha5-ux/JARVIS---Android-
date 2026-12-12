@@ -1,4 +1,4 @@
-package com.jarvis.android
+package com.rakesh.jarvis
 
 import android.os.Bundle
 import android.widget.TextView
