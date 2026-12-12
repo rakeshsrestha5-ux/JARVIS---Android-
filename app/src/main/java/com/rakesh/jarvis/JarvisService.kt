@@ -1,119 +1,51 @@
 package com.rakesh.jarvis
 
-import android.Manifest
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.Service
 import android.content.Intent
-import android.content.pm.PackageManager
-import android.os.Bundle
-import android.speech.RecognitionListener
-import android.speech.RecognizerIntent
-import android.speech.SpeechRecognizer
-import android.speech.tts.TextToSpeech
-import android.widget.Button
-import android.widget.TextView
-import androidx.appcompat.app.AppCompatActivity
-import androidx.core.app.ActivityCompat
-import androidx.core.content.ContextCompat
-import java.util.Locale
+import android.os.Build
+import android.os.IBinder
 
-class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
+class JarvisService : Service() {
 
-    private lateinit var tvStatus: TextView
-    private lateinit var btnListen: Button
-    private var speechRecognizer: SpeechRecognizer? = null
-    private var tts: TextToSpeech? = null
-
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        setContentView(R.layout.activity_main)
-
-        tvStatus = findViewById(R.id.tvStatus)
-        btnListen = findViewById(R.id.btnListen)
-
-        tts = TextToSpeech(this, this)
-
-        checkAndRequestMicPermission()
-        startJarvisBackgroundService()
-
-        btnListen.setOnClickListener {
-            startVoiceListening()
-        }
+    override fun onCreate() {
+        super.onCreate()
+        createChannel()
+        startForeground(101, createNotification())
     }
 
-    private fun checkAndRequestMicPermission() {
-        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO)
-            != PackageManager.PERMISSION_GRANTED
-        ) {
-            ActivityCompat.requestPermissions(
-                this,
-                arrayOf(Manifest.permission.RECORD_AUDIO),
-                200
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        return START_STICKY
+    }
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    private fun createChannel() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val channel = NotificationChannel(
+                "jarvis_channel",
+                "JARVIS Service",
+                NotificationManager.IMPORTANCE_LOW
             )
+            val manager = getSystemService(NotificationManager::class.java)
+            manager?.createNotificationChannel(channel)
         }
     }
 
-    private fun startJarvisBackgroundService() {
-        val serviceIntent = Intent(this, JarvisService::class.java)
-        ContextCompat.startForegroundService(this, serviceIntent)
-    }
-
-    private fun startVoiceListening() {
-        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
-            tvStatus.text = "Speech recognition available nahi hai"
-            return
+    private fun createNotification(): Notification {
+        val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            Notification.Builder(this, "jarvis_channel")
+        } else {
+            @Suppress("DEPRECATION")
+            Notification.Builder(this)
         }
 
-        speechRecognizer?.destroy()
-        speechRecognizer = SpeechRecognizer.createSpeechRecognizer(this)
-        speechRecognizer?.setRecognitionListener(object : RecognitionListener {
-            override fun onReadyForSpeech(params: Bundle?) {
-                tvStatus.text = "Sun raha hoon..."
-            }
-
-            override fun onBeginningOfSpeech() {}
-            override fun onRmsChanged(rmsdB: Float) {}
-            override fun onBufferReceived(buffer: ByteArray?) {}
-            override fun onEndOfSpeech() {
-                tvStatus.text = "Samajh raha hoon..."
-            }
-
-            override fun onError(error: Int) {
-                tvStatus.text = "Awaaz clear nahi aayi, dobara bolein"
-            }
-
-            override fun onResults(results: Bundle?) {
-                val matches = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
-                val spokenText = matches?.firstOrNull().orEmpty()
-                if (spokenText.isNotBlank()) {
-                    tvStatus.text = "Aapne kaha: $spokenText"
-                    replyWithVoice("Maine sun liya: $spokenText")
-                }
-            }
-
-            override fun onPartialResults(partialResults: Bundle?) {}
-            override fun onEvent(eventType: Int, params: Bundle?) {}
-        })
-
-        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "hi-IN")
-        }
-        speechRecognizer?.startListening(intent)
-    }
-
-    private fun replyWithVoice(message: String) {
-        tts?.speak(message, TextToSpeech.QUEUE_FLUSH, null, "jarvis_reply")
-    }
-
-    override fun onInit(status: Int) {
-        if (status == TextToSpeech.SUCCESS) {
-            tts?.language = Locale("hi", "IN")
-        }
-    }
-
-    override fun onDestroy() {
-        speechRecognizer?.destroy()
-        tts?.stop()
-        tts?.shutdown()
-        super.onDestroy()
+        return builder
+            .setContentTitle("J.A.R.V.I.S.")
+            .setContentText("Background service active")
+            .setSmallIcon(android.R.drawable.ic_btn_speak_now)
+            .build()
     }
 }
